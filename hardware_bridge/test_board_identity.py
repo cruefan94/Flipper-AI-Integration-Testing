@@ -26,7 +26,7 @@ class BoardIdentityTests(unittest.TestCase):
 
     def test_no_false_physical_deployment_claim(self):
         self.assertIn("physical receipt not verified", DOC)
-        self.assertIn("No automatic merges", DOC)
+        self.assertIn("no automatic merges", DOC)
         self.assertIn("not deployed or physically validated", DOC)
         self.assertIn("https://docs.waveshare.com/ESP32-P4-NANO-WIFI6-DB", DOC)
 
