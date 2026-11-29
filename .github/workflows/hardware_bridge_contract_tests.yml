@@ -1,31 +1,39 @@
 name: Hardware bridge protocol contract
 
+# Metered GitHub Actions are owner-authorized, never automatic.
+# For manual dispatch select this exact review ref, enter its 40-character
+# commit SHA and secure fresh owner approval for this named run.
+# This form is self-attestation, not enforcement of the owner's identity.
 on:
-  pull_request:
-    paths:
-      - "hardware_bridge/**"
-      - ".github/workflows/hardware_bridge_contract_tests.yml"
-  push:
-    branches:
-      - "feature/unified-hardware-bridge-p4-termux-v01-20261127"
-    paths:
-      - "hardware_bridge/**"
-      - ".github/workflows/hardware_bridge_contract_tests.yml"
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: "Full 40-character commit SHA approved for this single run"
+        required: true
+        type: string
+      owner_approved:
+        description: "Owner explicitly approved this repo/ref/workflow run"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   contract-tests:
+    if: ${{ inputs.owner_approved && github.sha == inputs.approved_sha }}
     runs-on: ubuntu-latest
     steps:
-      - name: Check out branch
+      - name: Check out exact approved branch commit
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Compile module and tests
         run: python -m compileall -q hardware_bridge
-      - name: Run protocol unit tests
+      - name: Run protocol and board-identity unit tests
         run: python -m unittest discover -s hardware_bridge -p 'test_*.py' -v
