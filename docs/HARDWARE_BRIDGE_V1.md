@@ -9,12 +9,22 @@
 | Raspberry Pi 4B (4 GB) | Trusted gateway, Python router, AI and approved automation | Ethernet or local Wi-Fi; local USB/UART for development |
 | Android AI Satellite (existing single APK) | Phone UI, voice/AI, device chooser, signed-in gateway access and approvals | Existing BLE to Flipper; authenticated HTTPS or VPN to Pi |
 | Flipper Zero (official Momentum, BLE name Sarah) | Portable UI for reading status and triggering approved actions | Existing AI1 BLE path via Android, or 3.3 V UART to P4/Pi via custom .fap |
-| Waveshare ESP32-P4 + ESP32-C6 (planned, exact SKU/pinout pending) | High-throughput hardware controller; C6 provides Wi-Fi/BLE | Ethernet or UART to Pi; Wi-Fi via ESP-Hosted only after validation |
-| Existing ESP32-WROOM-32 | First physical prototype for control and telemetry, **before purchasing P4** | 3.3 V UART to Pi, or LAN Wi-Fi |
+| Waveshare ESP32-P4-NANO-WIFI6-DB, board SKU **35554** (planned; physical receipt not verified) | ESP32-P4 controller with **ESP32-C5-MINI-1U** Wi-Fi 6 (2.4/5 GHz) and BLE 5 coprocessor | Start wired UART/Ethernet; ESP-Hosted/SDIO radio integration only after board-specific bring-up |
+| Existing ESP32-WROOM-32 | First physical prototype for control and telemetry, **before physically validating P4** | 3.3 V UART to Pi, or LAN Wi-Fi |
 | Arduino Uno | 5 V sensor/actuator test node | UART with bidirectional level shifting, or correctly converted I2C |
 | Termux on Android | Explicitly approved local Python task runner; optional legacy private-GitHub-issue diagnostics | Android app `RUN_COMMAND` integration only with consent and correct permissions; existing private issue prototype retained independently |
 
-**Physical constraints:** UART TX/RX cross, common signal ground, match baud and framing, never feed Uno 5 V logic into P4/Pi/Flipper 3.3 V pins. Do not tie together separately powered rails. Choose reserved GPIO only after exact P4 board schematic and onboard peripheral allocation are confirmed. Flipper-specific GPIO is **not** a generic BLE or Wi-Fi link.
+**Physical constraints:** UART TX/RX cross, common signal ground, match baud and framing, never feed Uno 5 V logic into P4/Pi/Flipper 3.3 V pins. Do not tie together separately powered rails. Reserve GPIO only after verifying the exact Waveshare P4-NANO-WIFI6-DB pinout and onboard peripheral allocation; the C5 wireless coprocessor already occupies SDIO signals. Never reuse SDIO, power, speaker, Ethernet or other assigned pins. Flipper-specific GPIO is **not** a generic BLE or Wi-Fi link.
+
+
+## Board identity and official technical references (corrected 2026-11-28)
+
+- Target board: **Waveshare ESP32-P4-NANO-WIFI6-DB**, manufacturer bare-board SKU **35554**; **ESP32-C5-MINI-1U** Wi-Fi 6/BLE coprocessor, **not ESP32-C6**. Do not use pinouts or coprocessor firmware from the older ESP32-P4-NANO (C6) or differently named P4-WIFI6 boards.
+- Board datasheet, assembly variants, BSP and pinouts: https://docs.waveshare.com/ESP32-P4-NANO-WIFI6-DB
+- Board ESP-IDF instructions and ESP-Hosted SDIO pin reservation: https://docs.waveshare.com/ESP32-P4-NANO-WIFI6-DB/ESP-IDF
+- Board FAQ (C5 and PoE kit contents): https://docs.waveshare.com/ESP32-P4-NANO-WIFI6-DB/FAQ
+- Physical receipt and purchased kit contents **not** verified from GitHub. Check silkscreen, kit invoice and camera/speaker/PoE accessories before wiring or flashing. The planned Basic Kit is not a PoE-ready kit by assumption.
+- Do not flash C5, bridge UART, wire an amplifier or drive an external motor until the board and voltage references have been confirmed on hardware.
 
 ## Communication path
 
@@ -24,7 +34,7 @@
                    [Flipper Zero]       [Pi 4B Python Gateway]
                       | 3.3 V UART          /  |       \
                       |              local UART LAN   approved Android task request
-                [ESP32-P4 + C6] <-----> |   |        [Termux]
+                [ESP32-P4 + C5] <-----> |   |        [Termux]
                       |                   |  |
              sensors / peripherals  [WROOM-32]---[Uno via level shifter]
 ```
@@ -39,7 +49,7 @@ This prototype deliberately separates the **application envelope** from the **tr
 - Audio contract actions (design prototype): `audio.play`, `audio.stop`, and `audio.status`. Audio requests target `p4` only and do **not** carry audio bytes, filesystem paths or shell commands. These are validated request shapes, not a working speaker driver.
 - UART/TCP test adapter: 2-byte big-endian length followed by one JSON envelope. Production TCP should use authenticated TLS or protected VPN; UART framing alone offers **no security**.
 - Existing Flipper↔Android AI1 GATT frames use their *existing 180-byte limit and BLE state machine*. Do not transmit a 4096-byte bridge frame as a single AI1 packet. Add an Android translator or explicitly designed chunking/ACK layer with MTU checks when integrating.
-- P4/C6 ESP-Hosted is a separate software dependency. Validate Ethernet and UART independently before wireless.
+- P4/C5 ESP-Hosted/SDIO is a separate software dependency. Waveshare reserves GPIO18, GPIO19, GPIO14–GPIO17 and GPIO54 for the ESP-Hosted wireless connection (confirm against the exact shipped revision); never treat these as general-purpose free GPIO. Validate Ethernet and UART independently before wireless.
 - Each authenticated endpoint needs a device identity, allowed action/target list, nonce or request-ID replay protection, expiration policy, rate limits and audit log. The Python contract module is **not** an authentication implementation.
 
 Example **non-executable** request:
@@ -63,7 +73,7 @@ Approved script **selection** request (NOT permission to execute):
 3. **Android Satellite ↔ Pi:** add a small device-management screen/adapter on a *separate Android branch*, using the v1 envelope over a secure connection. Preserve current working single-APK build, BLE reconnect and offline AI; no radio-mode changes in this integration branch.
 4. **Termux:** integrate Android `RUN_COMMAND` through a permission-checked, opt-in adapter and return sanitized results. The existing `termux/termux_bridge.py` polls **private GitHub issues**, and is not the Android adapter; retain it for diagnostics. Never enable its arbitrary `shell` operation without local review.
 5. **Flipper:** adapt existing custom app through validated AI1-to-bridge translation and/or a dedicated UART .fap. No automatic firmware flashes; do not assume generic serial-to-BLE bridging.
-6. **P4 + C6:** after exact SKU is confirmed and hardware arrives, verify pin mapping, serial, wired Ethernet, ESP-Hosted wireless, and only then cross-device control.
+6. **P4 + C5:** after confirming the exact variant and physical receipt, check boot/USB power, vendor BSP and pin mapping, serial, wired Ethernet, ESP-Hosted/SDIO Wi-Fi/BLE, and only then cross-device control. The board-specific ESP-IDF BSP requires ESP-IDF **5.5 or newer**. The *bare-board* SKU 35554 does **not** include a PoE module; do not assume the purchased kit includes PoE, camera, screen, speaker, or antennas without inspecting its bill of materials.
 7. **Uno:** level shifter, safe power review, UART test, isolated outputs. No motors, relays or high-power loads without drivers.
 
 **Success criterion:** show an end-to-end owner-authorized `device.status` request from Android or Flipper → Pi → WROOM-32/P4 → response; demonstrate rejected unauthorized requests, duplicate IDs and malformed frames; then demonstrate a *locally approved* Termux diagnostics script. Physical validation, Android integration, Flipper app and P4 hardware remain pending.
